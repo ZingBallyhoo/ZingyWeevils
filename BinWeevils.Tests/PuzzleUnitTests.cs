@@ -1,4 +1,5 @@
 using BinWeevils.Protocol.Str;
+using BinWeevils.Protocol.Xml.Puzzle;
 
 namespace BinWeevils.Tests
 {
@@ -34,6 +35,20 @@ namespace BinWeevils.Tests
             
             normalized1.Validate();
             normalized2.Validate();
+        }
+        
+        [Theory]
+        [InlineData("ONE", "TWO", false)]
+        [InlineData("ICECREAM", "ICECREAM", true)]
+        [InlineData("ICE CREAM", "ICECREAM", true)]
+        public void EqualsIgnoreCase(string a, string b, bool result) 
+        {
+            var wordSearchWord = new WordSearchWord
+            {
+                m_text = a
+            };
+
+            Assert.Equal(result, wordSearchWord.EqualIgnoreWhitespace(b));
         }
     }
 }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using BinWeevils.Protocol.Str;
 using StackXML;
@@ -36,8 +37,8 @@ namespace BinWeevils.Protocol.Xml.Puzzle
             var reversedWord = new string(word.Reverse().ToArray());
             
             return 
-                m_words.Any(x => x.m_text.Equals(word, StringComparison.InvariantCultureIgnoreCase)) ||
-                m_words.Any(x => x.m_text.Equals(reversedWord, StringComparison.InvariantCultureIgnoreCase));
+                m_words.Any(x => x.EqualIgnoreWhitespace(word)) ||
+                m_words.Any(x => x.EqualIgnoreWhitespace(reversedWord));
         }
     }
 
@@ -45,5 +46,11 @@ namespace BinWeevils.Protocol.Xml.Puzzle
     public partial class WordSearchWord
     {
         [XmlBody] public string m_text;
+
+        public bool EqualIgnoreWhitespace(string other)
+        {
+            return string.Compare(m_text, other, CultureInfo.InvariantCulture,
+                CompareOptions.IgnoreCase | CompareOptions.IgnoreSymbols) == 0;
+        }
     }
 }
