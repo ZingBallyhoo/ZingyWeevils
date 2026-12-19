@@ -73,7 +73,7 @@
         
         function filterUsernameInput(event) {
             event = event || window.event;
-            if (!"@allowedUsernameChars".includes(event.key)) {
+            if (!"@allowedUsernameChars".includes(event.key) && event.key !== "Enter") {
                 event.preventDefault();
             }
         }
