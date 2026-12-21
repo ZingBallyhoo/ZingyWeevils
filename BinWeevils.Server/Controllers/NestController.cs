@@ -676,7 +676,22 @@ namespace BinWeevils.Server.Controllers
         [StructuredFormPost("php/removeItemFromNest.php")]
         public async Task RemoveItemFromNest([FromBody] RemoveItemFromNestRequest request)
         {
-            using var activity = ApiServerObservability.StartActivity("NestController.UpdateItemPosition");
+            using var activity = ApiServerObservability.StartActivity("NestController.RemoveItemFromNest");
+            activity?.SetTag("userName", request.m_userName);
+            activity?.SetTag("nestID", request.m_nestID);
+            activity?.SetTag("itemID", request.m_itemID);
+
+            if (request.m_userName != ControllerContext.HttpContext.User.Identity!.Name)
+            {
+                throw new Exception("trying to remove an item from someone else's nest");
+            }
+            
+            await NestPlaceRetryPolicy.ExecuteAsync(() => RemoveItemFromNestInternal(request));
+        }
+        
+        private async Task RemoveItemFromNestInternal(RemoveItemFromNestRequest request)
+        {
+            using var activity = ApiServerObservability.StartActivity("NestController.RemoveItemFromNestInternal");
             activity?.SetTag("userName", request.m_userName);
             activity?.SetTag("nestID", request.m_nestID);
             activity?.SetTag("itemID", request.m_itemID);
@@ -702,7 +717,7 @@ namespace BinWeevils.Server.Controllers
                 .Where(x => x.m_id == request.m_itemID)
                 .Where(x => x.m_room.m_nestID == request.m_nestID)
                 .ExecuteDeleteAsync();
-            if (rowsUpdated != 1) throw new Exception("failed to remove item from nest");
+            if (rowsUpdated != 1) throw new InvalidOperationException("failed to remove item from nest");
             
             nest.m_itemsLastUpdated = DateTime.UtcNow;
             await m_dbContext.SaveChangesAsync();
