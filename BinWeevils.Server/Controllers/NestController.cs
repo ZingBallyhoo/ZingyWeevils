@@ -9,6 +9,7 @@ using BinWeevils.Protocol.Xml;
 using BinWeevils.Server.Services;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
 using Polly;
 using Polly.Retry;
@@ -30,6 +31,7 @@ namespace BinWeevils.Server.Controllers
         private static readonly AsyncRetryPolicy NestPlaceRetryPolicy = Policy
             .Handle<InvalidOperationException>() // select 0 elements
             .Or<DbUpdateException>() // constraint fail
+            .Or<SqliteException>() // constraint fail
             .WaitAndRetryAsync(1, static _ => TimeSpan.FromSeconds(4));
         
         private const int MIN_FUEL = 2000;
@@ -408,13 +410,7 @@ namespace BinWeevils.Server.Controllers
             var dto = await m_dbContext.m_weevilDBs
                 .Where(x => x.m_name == request.m_userName)
                 .Where(x => x.m_nest.m_id == request.m_nestID) // dont lie :(
-                //.Where(x => x.m_nest.m_rooms.Any(room => room.m_id == request.m_locationID))
-                .Where(x => 
-                    request.m_furnitureID == 0 || 
-                    x.m_nest.m_items.Any(item => 
-                        item.m_id == request.m_furnitureID && 
-                        item.m_placedItem != null && 
-                        item.m_placedItem.m_roomID == request.m_locationID))
+                // used to filter existence of the furniture item, but not needed. checked during validation. (same as update)
                 .Select(x => new
                 {
                     x.m_nest,
@@ -428,7 +424,8 @@ namespace BinWeevils.Server.Controllers
                         })
                         .SingleOrDefault(),
                     m_itemData = x.m_nest.m_items
-                        .Where(item => item.m_id == request.m_itemID && item.m_placedItem == null)
+                        .Where(item => item.m_id == request.m_itemID)
+                        // used to filter on not placed, but not needed. unique constraint will handle it on save.
                         .Select(item => new
                         {
                             item.m_itemType.m_itemTypeID,
@@ -436,9 +433,12 @@ namespace BinWeevils.Server.Controllers
                             item.m_itemType.m_configLocation,
                         })
                         .Single(),
+                    
+                    // will abort query here if location id is not from our nest
                     m_roomType = x.m_nest.m_rooms
                         .Where(room => room.m_id == request.m_locationID)
-                        .Select(room => room.m_type).Single()
+                        .Select(room => room.m_type)
+                        .Single()
                 })
                 .AsSplitQuery()
                 .SingleAsync();
@@ -550,7 +550,7 @@ namespace BinWeevils.Server.Controllers
             {
                 if (para.m_placedOnConfigLocation == null)
                 {
-                    throw new InvalidDataException($"trying to place {para.m_configLocation} on invalid furniture");
+                    throw new InvalidDataException($"furniture item ({para.m_placedOnFurnitureID}) to place {para.m_configLocation} on was not found in nest room");
                 }
                 
                 var placedOnItemConfig = await m_configRepo.GetConfig(para.m_placedOnConfigLocation);
